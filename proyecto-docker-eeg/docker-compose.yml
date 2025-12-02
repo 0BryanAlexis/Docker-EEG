@@ -1,0 +1,57 @@
+# Versión de la sintaxis de compose
+version: '3.8'
+
+# Aquí definimos todos nuestros servicios (contenedores)
+services:
+
+  #--- Servicio 1: Base de Datos PostgreSQL ---
+  db:
+    image: postgres:14-alpine  # Usa la imagen oficial de Postgres 14 (versión ligera)
+    container_name: eeg_database
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: eeg_data
+    ports:
+      - "5432:5432" # Expone el puerto de la BBDD a tu PC (opcional, pero útil)
+    volumes:
+      # Esta es la parte clave:
+      # Monta la carpeta './postgres' de tu PC
+      # dentro de '/docker-entrypoint-initdb.d/' en el contenedor.
+      # Postgres AUTOMÁTICAMENTE ejecuta cualquier script .sql
+      # y usa cualquier .csv que encuentre ahí al iniciar por primera vez.
+      - ./postgres/:/docker-entrypoint-initdb.d/
+    networks:
+      - eeg_network # Conecta este servicio a nuestra red privada
+
+  #--- Servicio 2: Jupyter Notebook ---
+  notebook:
+    # 'build: ./jupyter/' le dice a Docker: 
+    # "No uses una imagen lista, usa el 'Dockerfile' en la carpeta './jupyter' para construir una"
+    build: ./jupyter/
+    container_name: eeg_notebook
+    ports:
+      - "8888:8888" # Expone el puerto de Jupyter a tu PC
+    volumes:
+      # Monta tu notebook para que puedas editarlo y los cambios se guarden
+      - ./jupyter/Analisis_EEG.ipynb:/home/jovyan/work/Analisis_EEG.ipynb
+    depends_on:
+      - db  # Le dice a Docker: "No inicies este contenedor hasta que 'db' esté corriendo"
+    networks:
+      - eeg_network
+
+  #--- Servicio 3: Metabase Dashboard ---
+  dashboard:
+    image: metabase/metabase:latest # Usa la imagen oficial de Metabase
+    container_name: eeg_dashboard
+    ports:
+      - "3000:3000" # Expone el puerto de Metabase a tu PC
+    depends_on:
+      - db # También depende de la BBDD
+    networks:
+      - eeg_network
+
+# Definimos la red privada que todos usarán para comunicarse
+networks:
+  eeg_network:
+    driver: bridge # Es el tipo de red estándar
